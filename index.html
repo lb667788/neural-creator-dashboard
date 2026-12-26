@@ -311,17 +311,17 @@
           <div class="slider-block">
             <div class="slider-head">
               <label for="sensitivity">灵敏度</label>
-              <output id="sensitivityOut">1.4×</output>
+              <output id="sensitivityOut">2.2×</output>
             </div>
-            <input type="range" id="sensitivity" min="50" max="300" step="5" value="140" />
+            <input type="range" id="sensitivity" min="50" max="400" step="5" value="220" />
             <div class="slider-hint">音乐声小、灯跳得弱就往右拉；一直满格乱闪就往左拉。</div>
           </div>
           <div class="slider-block">
             <div class="slider-head">
               <label for="minBrightness">最低亮度</label>
-              <output id="minBrightnessOut">8</output>
+              <output id="minBrightnessOut">2</output>
             </div>
-            <input type="range" id="minBrightness" min="0" max="80" step="1" value="8" />
+            <input type="range" id="minBrightness" min="0" max="80" step="1" value="2" />
             <div class="slider-hint">节拍间隙灯暗到多少。0 是全灭闪烁，拉高一点是呼吸感。</div>
           </div>
           <div class="slider-block">
@@ -848,8 +848,8 @@
             if (ctx.state === 'suspended') await ctx.resume();
             var source = ctx.createMediaStreamSource(stream);
             var analyser = ctx.createAnalyser();
-            analyser.fftSize = 2048;
-            analyser.smoothingTimeConstant = 0.55;
+            analyser.fftSize = 1024;
+            analyser.smoothingTimeConstant = 0.15;
             source.connect(analyser);
             audio.stream = stream;
             audio.ctx = ctx;
@@ -871,6 +871,7 @@
           state.lastSentScaled = null;
           state.lastSendAt = 0;
           state.currentBrightness = Number(els.minBrightness.value);
+          audio.bassAvg = 0; audio.env = 0; audio.prevBass = 0;
           // 律动开始前先把基准定好：亮度模式定色一次；缩放模式亮度拉满靠 RGB 缩放
           if (state.mode === 'brightness') {
             enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
@@ -907,10 +908,17 @@
           var rms = Math.sqrt(sq / time.length);
 
           var sensitivity = Number(els.sensitivity.value) / 100;
-          var level = (bass * 0.85 + rms * 0.9) * sensitivity;
-          level = Math.max(0, Math.min(1, level));
-          if (level < 0.04) level = 0;
-          level = Math.pow(level, 1.2);
+          // 鼓点触发：低频能量相对滚动平均的突增才算一拍，避免连续音量造成呼吸感
+          if (audio.bassAvg === undefined) { audio.bassAvg = bass; audio.env = 0; audio.prevBass = bass; }
+          audio.bassAvg += (bass - audio.bassAvg) * 0.03;
+          var onset = Math.max(0, bass - audio.bassAvg * 1.12) + Math.max(0, bass - audio.prevBass) * 0.8;
+          audio.prevBass = bass;
+          var hit = Math.min(1, onset * 6 * sensitivity + rms * 0.35 * sensitivity);
+          // 包络：鼓点瞬间拉满（attack 快），间隙快速衰减（release 快）
+          if (hit > audio.env) audio.env = hit;
+          else audio.env *= 0.80;
+          if (audio.env < 0.02) audio.env = 0;
+          var level = Math.pow(audio.env, 0.8);
 
           els.meterFill.style.width = Math.round(level * 100) + '%';
           els.meterText.textContent = Math.round(level * 100) + '%';
@@ -918,21 +926,21 @@
           var minB = Number(els.minBrightness.value);
           var peak = minB + (100 - minB) * (Number(els.intensity.value) / 100);
           var target = minB + (peak - minB) * level;
-          // 快起慢落，节拍感更明显
+          // 鼓点瞬间最亮、间隙迅速暗下去（拾音灯式跳动，不呼吸）
           if (target > state.currentBrightness) {
-            state.currentBrightness += (target - state.currentBrightness) * 0.65;
+            state.currentBrightness = target;
           } else {
-            state.currentBrightness += (target - state.currentBrightness) * 0.25;
+            state.currentBrightness += (target - state.currentBrightness) * 0.55;
           }
           var brightness = Math.max(0, Math.min(100, Math.round(state.currentBrightness)));
           document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * brightness / 100));
 
           var now = performance.now();
-          if (now - state.lastSendAt < 60) return; // 每秒最多约 16 帧
+          if (now - state.lastSendAt < 40) return; // 每秒最多约 25 帧
           if (!state.connected) return;
 
           if (state.mode === 'brightness') {
-            if (state.lastSentBrightness !== null && Math.abs(brightness - state.lastSentBrightness) < 2) return;
+            if (state.lastSentBrightness !== null && Math.abs(brightness - state.lastSentBrightness) < 1) return;
             state.lastSentBrightness = brightness;
             state.lastSendAt = now;
             enqueueWrite(brightnessFrame(brightness), 'rhythm');
@@ -1080,7 +1088,7 @@
         buildPreview();
         buildSwatches();
         setColor('#38BDF8', false);
-        els.sensitivityOut.textContent = '1.4×';
+        els.sensitivityOut.textContent = '2.2×';
 
         if (!bluetoothSupported) {
           els.banner.hidden = false;
