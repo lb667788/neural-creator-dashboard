@@ -163,6 +163,7 @@
         font-size:15px;font-weight:700;padding:8px 6px;
       }
       .segmented button.active{background:var(--card2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+      .segmented.seg3{grid-template-columns:1fr 1fr 1fr}
       .seg-label{font-size:15px;font-weight:600;margin:0 0 8px}
       .seg-note{color:var(--faint);font-size:12.5px;margin:8px 2px 0}
 
@@ -318,16 +319,21 @@
             <span id="testJumpBtnText">测试跳变（不用放歌）</span>
           </button>
           <p class="connect-hint">先点这个验证：灯带会在最亮和最暗之间每 0.3 秒硬切换 10 次。如果这样还是慢慢渐变，说明控制器固件自带渐变平滑，网页再怎么发指令都会被它抹成呼吸。</p>
+          <button class="btn btn-ghost" id="testPowerBtn" type="button" disabled style="margin-top:12px">
+            <span id="testPowerBtnText">测试开关硬切（不用放歌）</span>
+          </button>
+          <p class="connect-hint">推荐先点这个：每 0.3 秒在关机和开机+定色之间硬切换 10 次。开关通常是硬切、不受颜色渐变影响，如果这样能硬跳，律动就用「开关硬切」。</p>
           <div class="meter" aria-hidden="true"><div class="meter-fill" id="meterFill"></div></div>
           <div class="meter-caption"><span>麦克风听到的节拍强度</span><span id="meterText">未开启</span></div>
 
           <div style="margin-top:18px">
             <p class="seg-label">律动方式</p>
-            <div class="segmented" id="modeSegmented" role="group" aria-label="律动方式">
-              <button type="button" data-mode="scaled" class="active">颜色缩放</button>
+            <div class="segmented seg3" id="modeSegmented" role="group" aria-label="律动方式">
+              <button type="button" data-mode="power" class="active">开关硬切</button>
+              <button type="button" data-mode="scaled">颜色缩放</button>
               <button type="button" data-mode="brightness">亮度指令</button>
             </div>
-            <p class="seg-note" id="modeNote">默认颜色缩放：二值硬跳变，鼓点瞬间发100%颜色，约150毫秒后直接发最低亮度，中间不发过渡帧。</p>
+            <p class="seg-note" id="modeNote">默认开关硬切（推荐）：鼓点瞬间发开机+定色，约150毫秒后发关机，无鼓点保持关。开关是硬切，不受固件颜色渐变影响。</p>
           </div>
 
           <div class="slider-block">
@@ -413,7 +419,7 @@
           connectToken: 0,
           rgb: { r: 56, g: 189, b: 248 },
           variant: 'a',
-          mode: 'scaled',
+          mode: 'power',
           rhythmOn: false,
           manualBrightness: 100,
           lastSentBrightness: null,
@@ -459,6 +465,8 @@
           rhythmDisabledNote: $('rhythmDisabledNote'),
           testJumpBtn: $('testJumpBtn'),
           testJumpBtnText: $('testJumpBtnText'),
+          testPowerBtn: $('testPowerBtn'),
+          testPowerBtnText: $('testPowerBtnText'),
           meterFill: $('meterFill'),
           meterText: $('meterText'),
           modeSegmented: $('modeSegmented'),
@@ -650,13 +658,13 @@
             btn.classList.toggle('selected', btn.dataset.hex.toUpperCase() === upper);
           });
           if (!state.connected) return;
-          if (state.rhythmOn && state.mode === 'scaled') return; // 律动循环下一帧自动带上新颜色
+          if (state.rhythmOn && state.mode !== 'brightness') return; // 律动循环下一帧自动带上新颜色
           if (sendNow) {
             enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
           } else {
             clearTimeout(colorSendTimer);
             colorSendTimer = setTimeout(function () {
-              if (state.connected && !(state.rhythmOn && state.mode === 'scaled')) {
+              if (state.connected && !(state.rhythmOn && state.mode !== 'brightness')) {
                 enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
               }
             }, 90);
@@ -702,6 +710,8 @@
           els.micDisabledNote.classList.toggle('show', !on && !state.micOn);
           els.testJumpBtn.disabled = !on || state.rhythmOn || state.testRunning;
           els.testJumpBtnText.textContent = state.testRunning ? '测试跳变中…' : '测试跳变（不用放歌）';
+          els.testPowerBtn.disabled = !on || state.rhythmOn || state.testRunning;
+          els.testPowerBtnText.textContent = state.testRunning ? '测试中…' : '测试开关硬切（不用放歌）';
           els.previewCaption.textContent = on
             ? '当前颜色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + (state.rhythmOn ? ' · 律动中，只闪这一个颜色' : '')
             : '颜色预览（未连接时只是预览，灯带不会亮）';
@@ -928,7 +938,7 @@
           }
           requestWakeLock();
           sendBinary(false);
-          log('单色律动已开启（二值硬跳变，' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '），颜色锁定 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。放音乐看灯跳，弱了拉高灵敏度。', 'ok');
+          log('单色律动已开启（二值硬跳变，' + (state.mode === 'brightness' ? '亮度律动' : state.mode === 'power' ? '开关硬切' : '颜色缩放') + '），颜色锁定 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。放音乐看灯跳，弱了拉高灵敏度。', 'ok');
           refreshUI();
           rhythmLoop();
         }
@@ -945,7 +955,15 @@
           audio.lastBinaryKey = key;
           state.currentBrightness = brightness;
           document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * brightness / 100));
-          if (state.mode === 'brightness') {
+          if (state.mode === 'power') {
+            document.documentElement.style.setProperty('--preview-bright', high ? '1' : '0.05');
+            if (high) {
+              enqueueWrite(POWER_ON, 'rhythm');
+              enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            } else {
+              enqueueWrite(POWER_OFF, 'rhythm');
+            }
+          } else if (state.mode === 'brightness') {
             enqueueWrite(brightnessFrame(brightness), 'rhythm');
           } else {
             var k = brightness / 100;
@@ -1029,6 +1047,7 @@
             audio.wakeLock = null;
           }
           if (restore && state.connected) {
+            enqueueWrite(POWER_ON, 'cmd');
             enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
             enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
             log('律动已停止，恢复为定色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '、亮度 ' + state.manualBrightness + '。');
@@ -1117,6 +1136,39 @@
         }
         els.testJumpBtn.addEventListener('click', testJump);
 
+        /* 测试开关硬切：每300ms关机/开机+定色切换10次，验证开关是否硬跳 */
+        async function testPower() {
+          if (!state.connected || state.rhythmOn || state.testRunning) return;
+          state.testRunning = true;
+          refreshUI();
+          log('开始测试开关硬切：关机/开机+定色每0.3秒切换10次。盯着灯带看是硬跳还是慢慢渐变。');
+          try {
+            await enqueueWrite(brightnessFrame(100), 'cmd');
+            for (var i = 0; i < 10; i++) {
+              if (!state.connected) break;
+              if (i % 2 === 0) {
+                enqueueWrite(POWER_ON, 'cmd');
+                enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+                document.documentElement.style.setProperty('--preview-bright', '1');
+              } else {
+                enqueueWrite(POWER_OFF, 'cmd');
+                document.documentElement.style.setProperty('--preview-bright', '0.05');
+              }
+              await wait(300);
+            }
+            if (state.connected) {
+              await enqueueWrite(POWER_ON, 'cmd');
+              await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+              await enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+            }
+            log('测试开关硬切完成，已恢复定色。如果刚才硬跳，律动用「开关硬切」就能跟鼓点跳；如果还是渐变，说明开关也被固件平滑了。', 'ok');
+          } finally {
+            state.testRunning = false;
+            refreshUI();
+          }
+        }
+        els.testPowerBtn.addEventListener('click', testPower);
+
         /* 控制器拾音：先发定色，再开内置 mic；关时恢复定色 */
         els.micBtn.addEventListener('click', async function () {
           if (!state.connected && !state.micOn) return;
@@ -1170,8 +1222,10 @@
             b.classList.toggle('active', b === btn);
           });
           els.modeNote.textContent = state.mode === 'brightness'
-            ? '颜色定住，节拍来了发亮度指令。颜色缩放没效果时再换这个。'
-            : '默认颜色缩放：二值硬跳变，鼓点瞬间100%、约150毫秒后直接落到最低亮度，不发过渡帧。';
+            ? '颜色定住，节拍来了发亮度指令。其他方式没效果时再换这个。'
+            : state.mode === 'power'
+            ? '默认开关硬切（推荐）：鼓点瞬间发开机+定色，约150毫秒后发关机，无鼓点保持关。开关是硬切，不受固件颜色渐变影响。'
+            : '颜色缩放：二值硬跳变，鼓点瞬间100%、约150毫秒后直接落到最低亮度，不发过渡帧。';
           state.lastSentBrightness = null;
           state.lastSentScaled = null;
           if (state.connected) {
@@ -1181,7 +1235,8 @@
               enqueueWrite(brightnessFrame(100), 'cmd');
             }
           }
-          log('律动方式切换为' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '。');
+          audio.lastBinaryKey = null;
+          log('律动方式切换为' + (state.mode === 'brightness' ? '亮度律动' : state.mode === 'power' ? '开关硬切' : '颜色缩放') + '。');
         });
 
         els.variantSegmented.addEventListener('click', function (e) {
@@ -1195,7 +1250,7 @@
             ? '标准版定色帧：7E 07 05 03 RR GG BB 10 EF'
             : '变体版定色帧：7E 00 05 03 RR GG BB 00 EF';
           state.lastSentScaled = null;
-          if (state.connected && !(state.rhythmOn && state.mode === 'scaled')) {
+          if (state.connected && !(state.rhythmOn && state.mode !== 'brightness')) {
             enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
           }
           log('协议变体切换为' + (state.variant === 'a' ? '标准版' : '变体版') + (state.connected ? '，已重发当前颜色，看灯变没变。' : '，连接后生效。'));
