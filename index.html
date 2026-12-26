@@ -302,10 +302,10 @@
           <div style="margin-top:18px">
             <p class="seg-label">律动方式</p>
             <div class="segmented" id="modeSegmented" role="group" aria-label="律动方式">
-              <button type="button" data-mode="brightness" class="active">亮度律动</button>
-              <button type="button" data-mode="scaled">颜色缩放</button>
+              <button type="button" data-mode="scaled" class="active">颜色缩放</button>
+              <button type="button" data-mode="brightness">亮度指令</button>
             </div>
-            <p class="seg-note" id="modeNote">颜色定住，节拍来了发亮度指令。默认先用这个。</p>
+            <p class="seg-note" id="modeNote">默认颜色缩放：亮度拉满，每帧按鼓点等比缩放 RGB 明暗（约5%到100%），拾音灯式一明一暗。</p>
           </div>
 
           <div class="slider-block">
@@ -319,9 +319,9 @@
           <div class="slider-block">
             <div class="slider-head">
               <label for="minBrightness">最低亮度</label>
-              <output id="minBrightnessOut">2</output>
+              <output id="minBrightnessOut">5</output>
             </div>
-            <input type="range" id="minBrightness" min="0" max="80" step="1" value="2" />
+            <input type="range" id="minBrightness" min="0" max="80" step="1" value="5" />
             <div class="slider-hint">节拍间隙灯暗到多少。0 是全灭闪烁，拉高一点是呼吸感。</div>
           </div>
           <div class="slider-block">
@@ -391,13 +391,13 @@
           connectToken: 0,
           rgb: { r: 56, g: 189, b: 248 },
           variant: 'a',
-          mode: 'brightness',
+          mode: 'scaled',
           rhythmOn: false,
           manualBrightness: 100,
           lastSentBrightness: null,
           lastSentScaled: null,
           lastSendAt: 0,
-          currentBrightness: 8
+          currentBrightness: 5
         };
 
         /* ---------- DOM ---------- */
@@ -916,7 +916,7 @@
           var hit = Math.min(1, onset * 6 * sensitivity + rms * 0.35 * sensitivity);
           // 包络：鼓点瞬间拉满（attack 快），间隙快速衰减（release 快）
           if (hit > audio.env) audio.env = hit;
-          else audio.env *= 0.80;
+          else audio.env *= 0.84; // 约200ms衰减到低位
           if (audio.env < 0.02) audio.env = 0;
           var level = Math.pow(audio.env, 0.8);
 
@@ -950,7 +950,7 @@
             var g = Math.round(state.rgb.g * k);
             var b = Math.round(state.rgb.b * k);
             var last = state.lastSentScaled;
-            if (last && Math.max(Math.abs(r - last.r), Math.abs(g - last.g), Math.abs(b - last.b)) < 3) return;
+            if (last && Math.max(Math.abs(r - last.r), Math.abs(g - last.g), Math.abs(b - last.b)) < 2) return;
             state.lastSentScaled = { r: r, g: g, b: b };
             state.lastSendAt = now;
             enqueueWrite(colorFrame(r, g, b), 'rhythm');
@@ -1049,8 +1049,8 @@
             b.classList.toggle('active', b === btn);
           });
           els.modeNote.textContent = state.mode === 'brightness'
-            ? '颜色定住，节拍来了发亮度指令。默认先用这个。'
-            : '亮度拉满，按节拍等比缩放 RGB 明暗。亮度律动没效果时换这个。';
+            ? '颜色定住，节拍来了发亮度指令。颜色缩放没效果时再换这个。'
+            : '默认颜色缩放：亮度拉满，每帧按鼓点等比缩放 RGB 明暗（约5%到100%）。';
           state.lastSentBrightness = null;
           state.lastSentScaled = null;
           if (state.connected) {
