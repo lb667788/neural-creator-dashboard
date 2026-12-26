@@ -296,6 +296,10 @@
             <span id="rhythmBtnText">开始单色律动</span>
           </button>
           <p class="disabled-note show" id="rhythmDisabledNote">先连接灯带，才能开律动。</p>
+          <button class="btn btn-ghost" id="testJumpBtn" type="button" disabled style="margin-top:12px">
+            <span id="testJumpBtnText">测试跳变（不用放歌）</span>
+          </button>
+          <p class="connect-hint">先点这个验证：灯带会在最亮和最暗之间每 0.3 秒硬切换 10 次。如果这样还是慢慢渐变，说明控制器固件自带渐变平滑，网页再怎么发指令都会被它抹成呼吸。</p>
           <div class="meter" aria-hidden="true"><div class="meter-fill" id="meterFill"></div></div>
           <div class="meter-caption"><span>麦克风听到的节拍强度</span><span id="meterText">未开启</span></div>
 
@@ -305,7 +309,7 @@
               <button type="button" data-mode="scaled" class="active">颜色缩放</button>
               <button type="button" data-mode="brightness">亮度指令</button>
             </div>
-            <p class="seg-note" id="modeNote">默认颜色缩放：亮度拉满，每帧按鼓点等比缩放 RGB 明暗（约5%到100%），拾音灯式一明一暗。</p>
+            <p class="seg-note" id="modeNote">默认颜色缩放：二值硬跳变，鼓点瞬间发100%颜色，约150毫秒后直接发最低亮度，中间不发过渡帧。</p>
           </div>
 
           <div class="slider-block">
@@ -322,7 +326,7 @@
               <output id="minBrightnessOut">5</output>
             </div>
             <input type="range" id="minBrightness" min="0" max="80" step="1" value="5" />
-            <div class="slider-hint">节拍间隙灯暗到多少。0 是全灭闪烁，拉高一点是呼吸感。</div>
+            <div class="slider-hint">节拍间隙灯暗到多少。默认5，间隙够暗、跳变才明显。</div>
           </div>
           <div class="slider-block">
             <div class="slider-head">
@@ -397,7 +401,8 @@
           lastSentBrightness: null,
           lastSentScaled: null,
           lastSendAt: 0,
-          currentBrightness: 5
+          currentBrightness: 5,
+          testRunning: false
         };
 
         /* ---------- DOM ---------- */
@@ -428,6 +433,8 @@
           rhythmBtn: $('rhythmBtn'),
           rhythmBtnText: $('rhythmBtnText'),
           rhythmDisabledNote: $('rhythmDisabledNote'),
+          testJumpBtn: $('testJumpBtn'),
+          testJumpBtnText: $('testJumpBtnText'),
           meterFill: $('meterFill'),
           meterText: $('meterText'),
           modeSegmented: $('modeSegmented'),
@@ -657,6 +664,8 @@
           els.rhythmBtn.classList.toggle('running', state.rhythmOn);
           els.rhythmBtnText.textContent = state.rhythmOn ? '停止律动' : '开始单色律动';
           els.rhythmDisabledNote.classList.toggle('show', !on && !state.rhythmOn);
+          els.testJumpBtn.disabled = !on || state.rhythmOn || state.testRunning;
+          els.testJumpBtnText.textContent = state.testRunning ? '测试跳变中…' : '测试跳变（不用放歌）';
           els.previewCaption.textContent = on
             ? '当前颜色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + (state.rhythmOn ? ' · 律动中，只闪这一个颜色' : '')
             : '颜色预览（未连接时只是预览，灯带不会亮）';
@@ -869,9 +878,11 @@
           state.rhythmOn = true;
           state.lastSentBrightness = null;
           state.lastSentScaled = null;
+          audio.lastBinaryKey = null;
           state.lastSendAt = 0;
           state.currentBrightness = Number(els.minBrightness.value);
           audio.bassAvg = 0; audio.env = 0; audio.prevBass = 0;
+          audio.binaryHigh = false; audio.highUntil = 0; audio.lastBeatAt = 0; audio.lastBinaryKey = null;
           // 律动开始前先把基准定好：亮度模式定色一次；缩放模式亮度拉满靠 RGB 缩放
           if (state.mode === 'brightness') {
             enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
@@ -879,9 +890,30 @@
             enqueueWrite(brightnessFrame(100), 'cmd');
           }
           requestWakeLock();
-          log('单色律动已开启（' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '），颜色锁定 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。放音乐看灯跳，弱了拉高灵敏度。', 'ok');
+          sendBinary(false);
+          log('单色律动已开启（二值硬跳变，' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '），颜色锁定 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。放音乐看灯跳，弱了拉高灵敏度。', 'ok');
           refreshUI();
           rhythmLoop();
+        }
+
+        /* 二值硬跳变发送：只发最亮/最暗两档，中间不发过渡帧，
+           避免控制器内部对连续颜色帧做渐变平滑、叠加成呼吸 */
+        function sendBinary(high) {
+          if (!state.connected) return;
+          var minB = Number(els.minBrightness.value);
+          var peak = minB + (100 - minB) * (Number(els.intensity.value) / 100);
+          var brightness = Math.round(high ? peak : minB);
+          var key = state.mode + '|' + brightness + '|' + state.rgb.r + ',' + state.rgb.g + ',' + state.rgb.b + '|' + state.variant;
+          if (audio.lastBinaryKey === key) return;
+          audio.lastBinaryKey = key;
+          state.currentBrightness = brightness;
+          document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * brightness / 100));
+          if (state.mode === 'brightness') {
+            enqueueWrite(brightnessFrame(brightness), 'rhythm');
+          } else {
+            var k = brightness / 100;
+            enqueueWrite(colorFrame(Math.round(state.rgb.r * k), Math.round(state.rgb.g * k), Math.round(state.rgb.b * k)), 'rhythm');
+          }
         }
 
         function rhythmLoop() {
@@ -914,47 +946,31 @@
           var onset = Math.max(0, bass - audio.bassAvg * 1.12) + Math.max(0, bass - audio.prevBass) * 0.8;
           audio.prevBass = bass;
           var hit = Math.min(1, onset * 6 * sensitivity + rms * 0.35 * sensitivity);
-          // 包络：鼓点瞬间拉满（attack 快），间隙快速衰减（release 快）
-          if (hit > audio.env) audio.env = hit;
-          else audio.env *= 0.84; // 约200ms衰减到低位
-          if (audio.env < 0.02) audio.env = 0;
-          var level = Math.pow(audio.env, 0.8);
-
-          els.meterFill.style.width = Math.round(level * 100) + '%';
-          els.meterText.textContent = Math.round(level * 100) + '%';
-
-          var minB = Number(els.minBrightness.value);
-          var peak = minB + (100 - minB) * (Number(els.intensity.value) / 100);
-          var target = minB + (peak - minB) * level;
-          // 鼓点瞬间最亮、间隙迅速暗下去（拾音灯式跳动，不呼吸）
-          if (target > state.currentBrightness) {
-            state.currentBrightness = target;
-          } else {
-            state.currentBrightness += (target - state.currentBrightness) * 0.55;
-          }
-          var brightness = Math.max(0, Math.min(100, Math.round(state.currentBrightness)));
-          document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * brightness / 100));
-
           var now = performance.now();
-          if (now - state.lastSendAt < 40) return; // 每秒最多约 25 帧
-          if (!state.connected) return;
-
-          if (state.mode === 'brightness') {
-            if (state.lastSentBrightness !== null && Math.abs(brightness - state.lastSentBrightness) < 1) return;
-            state.lastSentBrightness = brightness;
-            state.lastSendAt = now;
-            enqueueWrite(brightnessFrame(brightness), 'rhythm');
-          } else {
-            var k = brightness / 100;
-            var r = Math.round(state.rgb.r * k);
-            var g = Math.round(state.rgb.g * k);
-            var b = Math.round(state.rgb.b * k);
-            var last = state.lastSentScaled;
-            if (last && Math.max(Math.abs(r - last.r), Math.abs(g - last.g), Math.abs(b - last.b)) < 2) return;
-            state.lastSentScaled = { r: r, g: g, b: b };
-            state.lastSendAt = now;
-            enqueueWrite(colorFrame(r, g, b), 'rhythm');
+          // 二值跳变：鼓点触发瞬间发100%，约150ms后直接发最低亮度，中间不发过渡帧；
+          // 无鼓点保持低亮。发送间隔至少90ms（约11帧/秒），避免指令堆积被控制器抹平。
+          var isBeat = hit > 0.16 && now - audio.lastBeatAt > 180;
+          if (isBeat) {
+            audio.lastBeatAt = now;
+            audio.binaryHigh = true;
+            audio.highUntil = now + 150;
+            if (now - state.lastSendAt >= 90) {
+              state.lastSendAt = now;
+              sendBinary(true);
+            }
+          } else if (audio.binaryHigh && now >= audio.highUntil) {
+            audio.binaryHigh = false;
+            if (now - state.lastSendAt >= 90) {
+              state.lastSendAt = now;
+              sendBinary(false);
+            } else {
+              audio.highUntil = state.lastSendAt + 90; // 等发送间隔到了再落低
+              audio.binaryHigh = true;
+            }
           }
+          var level = audio.binaryHigh ? 1 : Math.min(0.15, hit);
+          els.meterFill.style.width = Math.round(level * 100) + '%';
+          els.meterText.textContent = audio.binaryHigh ? '鼓点!' : Math.round(level * 100) + '%';
         }
 
         function stopRhythm(restore) {
@@ -1026,6 +1042,44 @@
           log('已发送关灯。');
         });
 
+        /* 测试跳变：不放歌，100% 与 5% 每300ms硬切换10次，
+           验证控制器本身能不能硬跳；若仍渐变，说明固件自带渐变平滑 */
+        async function testJump() {
+          if (!state.connected || state.rhythmOn || state.testRunning) return;
+          state.testRunning = true;
+          refreshUI();
+          log('开始测试跳变：最亮/最暗每0.3秒硬切换10次。盯着灯带看是硬跳还是慢慢渐变。');
+          try {
+            if (state.mode === 'brightness') {
+              await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            } else {
+              await enqueueWrite(brightnessFrame(100), 'cmd');
+            }
+            for (var i = 0; i < 10; i++) {
+              if (!state.connected) break;
+              var high = i % 2 === 0;
+              var pct = high ? 100 : 5;
+              if (state.mode === 'brightness') {
+                enqueueWrite(brightnessFrame(pct), 'cmd');
+              } else {
+                var k = pct / 100;
+                enqueueWrite(colorFrame(Math.round(state.rgb.r * k), Math.round(state.rgb.g * k), Math.round(state.rgb.b * k)), 'cmd');
+              }
+              document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * pct / 100));
+              await wait(300);
+            }
+            if (state.connected) {
+              await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+              await enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+            }
+            log('测试跳变完成，已恢复定色。如果刚才还是慢慢渐变/呼吸，说明控制器固件自带渐变平滑；如果是硬跳，律动就能跳。', 'ok');
+          } finally {
+            state.testRunning = false;
+            refreshUI();
+          }
+        }
+        els.testJumpBtn.addEventListener('click', testJump);
+
         els.rhythmBtn.addEventListener('click', function () {
           if (state.rhythmOn) stopRhythm(true);
           else startRhythm();
@@ -1050,7 +1104,7 @@
           });
           els.modeNote.textContent = state.mode === 'brightness'
             ? '颜色定住，节拍来了发亮度指令。颜色缩放没效果时再换这个。'
-            : '默认颜色缩放：亮度拉满，每帧按鼓点等比缩放 RGB 明暗（约5%到100%）。';
+            : '默认颜色缩放：二值硬跳变，鼓点瞬间100%、约150毫秒后直接落到最低亮度，不发过渡帧。';
           state.lastSentBrightness = null;
           state.lastSentScaled = null;
           if (state.connected) {
