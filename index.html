@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>灯带单色律动控制器</title>
+    <style>
+      :root{
+        --bg:#0a0d12;
+        --card:#12161f;
+        --card2:#171c28;
+        --line:#242c3d;
+        --text:#eef2f8;
+        --muted:#9aa7ba;
+        --faint:#6b788e;
+        --blue:#3b82f6;
+        --blue-dark:#2563eb;
+        --green:#34d399;
+        --red:#f87171;
+        --amber:#fbbf24;
+        --led:#38bdf8;
+        --led-text:#ffffff;
+        --preview-bright:1;
+        --radius:18px;
+      }
+      *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+      html{background:var(--bg)}
+      body{
+        margin:0;
+        background:
+          radial-gradient(900px 420px at 50% -120px, color-mix(in srgb, var(--led) 14%, transparent), transparent 70%),
+          var(--bg);
+        color:var(--text);
+        font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+        line-height:1.55;
+        padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        transition:background .4s ease;
+      }
+      main{max-width:1080px;margin:0 auto;padding:18px 16px 40px}
+      .layout{display:grid;grid-template-columns:1fr;gap:16px}
+      @media (min-width:860px){
+        main{padding:28px 24px 56px}
+        .layout{grid-template-columns:1fr 1fr;align-items:start}
+        .span2{grid-column:1 / -1}
+      }
+      .card{
+        background:var(--card);
+        border:1px solid var(--line);
+        border-radius:var(--radius);
+        padding:18px;
+      }
+      .card h2{font-size:17px;margin:0 0 4px;font-weight:700;letter-spacing:.01em}
+      .card .sub{color:var(--muted);font-size:13.5px;margin:0 0 14px}
+      button{font-family:inherit;cursor:pointer}
+      button:disabled{opacity:.42;cursor:not-allowed}
+      .btn{
+        display:inline-flex;align-items:center;justify-content:center;gap:9px;
+        min-height:54px;padding:12px 20px;border-radius:14px;border:1px solid transparent;
+        font-size:16.5px;font-weight:700;color:#fff;background:var(--blue-dark);
+        width:100%;transition:filter .15s ease, background .2s ease;
+      }
+      .btn:active:not(:disabled){filter:brightness(1.18)}
+      .btn svg{width:21px;height:21px;flex:none}
+      .btn-ghost{background:var(--card2);border-color:var(--line);color:var(--text)}
+      .connect-btns{display:grid;gap:10px}
+      .connect-hint{color:var(--faint);font-size:12.5px;margin:10px 2px 0;line-height:1.6}
+      .btn-danger-ghost{background:transparent;border-color:#4a2b33;color:#fca5a5}
+      .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .link-btn{
+        background:none;border:none;color:var(--muted);font-size:13.5px;
+        min-height:40px;padding:8px 10px;text-decoration:underline;text-underline-offset:3px;
+      }
+
+      /* 状态 */
+      .status-row{display:flex;align-items:center;gap:11px;margin-bottom:14px}
+      .dot{width:13px;height:13px;border-radius:50%;background:#4b5568;flex:none;box-shadow:0 0 0 4px rgba(255,255,255,.04)}
+      .dot.on{background:var(--green);box-shadow:0 0 12px rgba(52,211,153,.85),0 0 0 4px rgba(52,211,153,.14)}
+      .dot.busy{background:var(--amber);box-shadow:0 0 12px rgba(251,191,36,.8),0 0 0 4px rgba(251,191,36,.14)}
+      .status-text{font-size:16.5px;font-weight:700}
+      .device-name{color:var(--muted);font-size:13.5px;word-break:break-all}
+      .last-frame{
+        margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+        font-size:12px;color:var(--faint);word-break:break-all;min-height:18px;
+      }
+      .steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+      .step{
+        font-size:12.5px;color:var(--muted);background:var(--card2);
+        border:1px solid var(--line);border-radius:999px;padding:6px 12px;
+      }
+      .step b{color:var(--text);font-weight:700;margin-right:5px}
+
+      .banner{
+        border:1px solid #5b4320;background:#241b0c;color:#fde68a;
+        border-radius:var(--radius);padding:16px 18px;font-size:14.5px;margin-bottom:16px;
+      }
+      .banner b{color:#fff7e0}
+      .banner p{margin:0 0 6px}
+      .banner p:last-child{margin-bottom:0}
+
+      /* 灯带预览 */
+      .strip-wrap{
+        background:#07090e;border:1px solid var(--line);border-radius:14px;
+        padding:20px 16px 14px;margin-bottom:16px;
+      }
+      .strip{
+        display:flex;justify-content:space-between;align-items:center;
+        filter:brightness(var(--preview-bright));
+      }
+      .strip i{
+        width:13px;height:13px;border-radius:50%;background:var(--led);flex:none;
+        box-shadow:0 0 14px 3px color-mix(in srgb, var(--led) 75%, transparent);
+        transition:background .15s ease, box-shadow .15s ease;
+      }
+      @media (max-width:420px){.strip i{width:10px;height:10px}}
+      .strip-caption{color:var(--faint);font-size:12px;margin-top:13px;text-align:center}
+
+      /* 选色 */
+      .swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:16px}
+      @media (min-width:860px){.swatches{grid-template-columns:repeat(6,1fr)}}
+      .swatch{
+        height:48px;border-radius:12px;border:2px solid rgba(255,255,255,.14);
+        padding:0;position:relative;
+      }
+      .swatch.selected{border-color:#fff;box-shadow:0 0 0 2px var(--bg),0 0 0 4px #fff}
+      .color-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+      .color-pick{
+        display:inline-flex;align-items:center;gap:11px;background:var(--card2);
+        border:1px solid var(--line);border-radius:14px;padding:8px 16px 8px 10px;
+        min-height:56px;font-size:15px;font-weight:600;color:var(--text);cursor:pointer;
+      }
+      input[type="color"]{
+        width:44px;height:40px;border:none;padding:0;background:none;cursor:pointer;border-radius:9px;
+      }
+      input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+      input[type="color"]::-webkit-color-swatch{border:1px solid rgba(255,255,255,.25);border-radius:9px}
+      .hex-readout{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;color:var(--muted)}
+      .hex-readout b{color:var(--text);font-size:16px}
+
+      /* 滑杆 */
+      .slider-block{margin-top:16px}
+      .slider-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+      .slider-head label{font-size:15px;font-weight:600}
+      .slider-head output{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;color:var(--muted)}
+      .slider-hint{color:var(--faint);font-size:12.5px;margin-top:2px}
+      input[type="range"]{
+        -webkit-appearance:none;appearance:none;width:100%;height:40px;background:transparent;margin:0;cursor:pointer;
+      }
+      input[type="range"]:disabled{opacity:.4;cursor:not-allowed}
+      input[type="range"]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:#26304a}
+      input[type="range"]::-webkit-slider-thumb{
+        -webkit-appearance:none;appearance:none;width:30px;height:30px;border-radius:50%;
+        background:#fff;border:none;margin-top:-11px;box-shadow:0 2px 8px rgba(0,0,0,.55);
+      }
+      input[type="range"]::-moz-range-track{height:8px;border-radius:4px;background:#26304a}
+      input[type="range"]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;background:#fff;border:none;box-shadow:0 2px 8px rgba(0,0,0,.55)}
+
+      /* 分段开关 */
+      .segmented{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#0b0f17;border:1px solid var(--line);border-radius:14px;padding:4px}
+      .segmented button{
+        min-height:48px;border:none;border-radius:10px;background:transparent;color:var(--muted);
+        font-size:15px;font-weight:700;padding:8px 6px;
+      }
+      .segmented button.active{background:var(--card2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+      .seg-label{font-size:15px;font-weight:600;margin:0 0 8px}
+      .seg-note{color:var(--faint);font-size:12.5px;margin:8px 2px 0}
+
+      /* 律动 */
+      .btn-rhythm{
+        background:color-mix(in srgb, var(--led) 22%, #10141e);
+        border:1.5px solid var(--led);color:var(--text);
+        min-height:62px;font-size:18px;
+      }
+      .btn-rhythm.running{background:var(--led);color:var(--led-text);border-color:var(--led)}
+      .meter{height:14px;border-radius:7px;background:#0b0f17;border:1px solid var(--line);overflow:hidden;margin-top:16px}
+      .meter-fill{height:100%;width:0%;background:var(--led);border-radius:7px;transition:width .06s linear}
+      .meter-caption{display:flex;justify-content:space-between;color:var(--faint);font-size:12px;margin-top:6px}
+      .disabled-note{color:var(--amber);font-size:13.5px;margin-top:10px;display:none}
+      .disabled-note.show{display:block}
+
+      /* 说明与日志 */
+      .notes{color:var(--muted);font-size:14px}
+      .notes p{margin:0 0 10px}
+      .notes p:last-child{margin-bottom:0}
+      .notes b{color:var(--text)}
+      .notes ul{margin:0;padding-left:19px}
+      .notes li{margin-bottom:7px}
+      .notes li:last-child{margin-bottom:0}
+      .log{
+        font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+        font-size:12px;line-height:1.75;color:var(--muted);
+        background:#07090e;border:1px solid var(--line);border-radius:12px;
+        padding:12px 14px;height:168px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;
+      }
+      .log .t{color:var(--faint)}
+      .log .err{color:var(--red)}
+      .log .ok{color:var(--green)}
+      /* 页面内弹窗（确认点击生效 / 显示错误） */
+      .dialog-overlay{
+        position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+        background:rgba(4,6,10,.72);padding:20px;
+        padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px), 20px);
+      }
+      .dialog-overlay[hidden]{display:none}
+      .dialog-card{
+        background:var(--card2);border:1px solid var(--line);border-radius:var(--radius);
+        padding:22px;max-width:420px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.55);
+      }
+      .dialog-text{font-size:16px;line-height:1.65;white-space:pre-line;margin:0 0 18px;word-break:break-word}
+      @media (prefers-reduced-motion:reduce){
+        *{transition:none !important}
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="banner" id="unsupportedBanner" hidden>
+        <p><b>这个浏览器不支持网页蓝牙，连不上灯带。</b></p>
+        <p id="unsupportedDetail">安卓请用 Chrome 打开本页；苹果 Safari 不支持网页蓝牙，请装一个支持 Web Bluetooth 的浏览器 App（如 Bluefy），在里面打开本页再连接。</p>
+      </div>
+
+      <div class="layout">
+        <!-- 连接 -->
+        <section class="card">
+          <div class="status-row" aria-live="polite">
+            <span class="dot" id="statusDot"></span>
+            <div>
+              <div class="status-text" id="statusText">未连接</div>
+              <div class="device-name" id="deviceName">先关掉「幻彩宝莲灯控」App，再点下面连接</div>
+            </div>
+          </div>
+          <div class="connect-btns">
+            <button class="btn" id="connectAllBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg>
+              <span id="connectAllBtnText">连接灯带（全部搜索）</span>
+            </button>
+            <button class="btn btn-ghost" id="connectFilteredBtn" type="button">
+              <span id="connectFilteredBtnText">精准搜索</span>
+            </button>
+          </div>
+          <p class="connect-hint">先点「全部搜索」：列表里会列出附近所有蓝牙设备，选你的灯带（名字可能带 ELK、MELK、LED，也可能是一串字母数字）。列表太杂选不准时，再用「精准搜索」，它只显示名字以 MELK 开头的设备（如 MELK-OA10）。</p>
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <button class="link-btn" id="reconnectBtn" type="button" hidden>直接重连上次设备</button>
+            <span></span>
+            <button class="link-btn" id="disconnectBtn" type="button" hidden>断开连接</button>
+          </div>
+          <div class="steps">
+            <span class="step"><b>1</b>关原 App</span>
+            <span class="step"><b>2</b>连接灯带</span>
+            <span class="step"><b>3</b>选一个颜色</span>
+            <span class="step"><b>4</b>开单色律动</span>
+          </div>
+          <div class="last-frame" id="lastFrame"></div>
+        </section>
+
+        <!-- 颜色 -->
+        <section class="card">
+          <h2>选一个颜色</h2>
+          <p class="sub">律动全程只闪这一个颜色，不会多色轮换。连接后选色立刻发到灯带上看效果。</p>
+          <div class="strip-wrap">
+            <div class="strip" id="previewStrip" aria-hidden="true"></div>
+            <div class="strip-caption" id="previewCaption">颜色预览（未连接时只是预览，灯带不会亮）</div>
+          </div>
+          <div class="swatches" id="swatches"></div>
+          <div class="color-row">
+            <label class="color-pick">
+              <input type="color" id="colorInput" value="#38bdf8" aria-label="自定义颜色" />
+              自定义调色
+            </label>
+            <div class="hex-readout"><b id="hexText">#38BDF8</b><br /><span id="rgbText">R56 G189 B248</span></div>
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="manualBrightness">灯带亮度</label>
+              <output id="manualBrightnessOut">100</output>
+            </div>
+            <input type="range" id="manualBrightness" min="0" max="100" step="1" value="100" disabled />
+            <div class="slider-hint" id="manualBrightnessHint">连接后可用；开律动时亮度由音乐接管。</div>
+          </div>
+          <div class="btn-row" style="margin-top:16px">
+            <button class="btn btn-ghost" id="powerOnBtn" type="button" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+              开灯
+            </button>
+            <button class="btn btn-danger-ghost" id="powerOffBtn" type="button" disabled>关灯</button>
+          </div>
+        </section>
+
+        <!-- 律动 -->
+        <section class="card">
+          <h2>单色音乐律动</h2>
+          <p class="sub">用手机麦克风听车里音响的节拍，颜色不变，只随低频和音量明暗跳动。开律动时请保持本页在前台、屏幕常亮。</p>
+          <button class="btn btn-rhythm" id="rhythmBtn" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span id="rhythmBtnText">开始单色律动</span>
+          </button>
+          <p class="disabled-note show" id="rhythmDisabledNote">先连接灯带，才能开律动。</p>
+          <div class="meter" aria-hidden="true"><div class="meter-fill" id="meterFill"></div></div>
+          <div class="meter-caption"><span>麦克风听到的节拍强度</span><span id="meterText">未开启</span></div>
+
+          <div style="margin-top:18px">
+            <p class="seg-label">律动方式</p>
+            <div class="segmented" id="modeSegmented" role="group" aria-label="律动方式">
+              <button type="button" data-mode="brightness" class="active">亮度律动</button>
+              <button type="button" data-mode="scaled">颜色缩放</button>
+            </div>
+            <p class="seg-note" id="modeNote">颜色定住，节拍来了发亮度指令。默认先用这个。</p>
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="sensitivity">灵敏度</label>
+              <output id="sensitivityOut">1.4×</output>
+            </div>
+            <input type="range" id="sensitivity" min="50" max="300" step="5" value="140" />
+            <div class="slider-hint">音乐声小、灯跳得弱就往右拉；一直满格乱闪就往左拉。</div>
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="minBrightness">最低亮度</label>
+              <output id="minBrightnessOut">8</output>
+            </div>
+            <input type="range" id="minBrightness" min="0" max="80" step="1" value="8" />
+            <div class="slider-hint">节拍间隙灯暗到多少。0 是全灭闪烁，拉高一点是呼吸感。</div>
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="intensity">律动强度</label>
+              <output id="intensityOut">100%</output>
+            </div>
+            <input type="range" id="intensity" min="10" max="100" step="1" value="100" />
+            <div class="slider-hint">节拍最强时能冲到的亮度上限。</div>
+          </div>
+        </section>
+
+        <!-- 协议 + 说明 -->
+        <section class="card">
+          <h2>连上了但灯没反应？</h2>
+          <p class="sub">这类控制器有两种定色指令格式。先用标准版，选色灯不变色就切变体版再选一次色试。</p>
+          <p class="seg-label">协议变体</p>
+          <div class="segmented" id="variantSegmented" role="group" aria-label="协议变体">
+            <button type="button" data-variant="a" class="active">标准版</button>
+            <button type="button" data-variant="b">变体版</button>
+          </div>
+          <p class="seg-note" id="variantNote">标准版定色帧：7E 07 05 03 RR GG BB 10 EF</p>
+          <div class="notes" style="margin-top:18px">
+            <ul>
+              <li><b>使用前先关掉「幻彩宝莲灯控」App</b>（含后台），控制器一次只能连一个，App 占着网页就连不上。</li>
+              <li>搜不到灯带先点<b>「连接灯带（全部搜索）」</b>，它列出附近所有蓝牙设备，名字可能带 <b>ELK、MELK、LED</b>，也可能是一串字母数字；「精准搜索」只显示名字以 MELK 开头的设备（如 MELK-OA10），广播名不一样时会被过滤掉。</li>
+              <li>全部搜索列表里也看不到灯带，就确认灯带通电亮着、原 App 已从后台彻底划掉、手机蓝牙已开、人离控制器近一点；还不行给灯带断电重插，通电后先别开原 App，直接用本页搜。</li>
+              <li>律动听的是环境声音：车里音响放歌、手机放中控附近效果最好；手机自己放歌也能听，但麦克风离喇叭远会弱一些，拉高灵敏度。</li>
+              <li>断开后点「直接重连上次设备」不用再选；换了灯带就重新点「全部搜索」选新的。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 兼容 + 日志 -->
+        <section class="card span2">
+          <h2>兼容说明</h2>
+          <div class="notes" style="margin-top:8px">
+            <p><b>安卓：</b>用 Chrome 打开本页即可直接连接。</p>
+            <p><b>苹果：</b>Safari 不支持网页蓝牙，页面在 Safari 里只能选色预览、连不上灯。装一个支持 Web Bluetooth 的浏览器 App（如 <b>Bluefy</b>），在里面打开本页就能连接和律动。</p>
+            <p>本页直接通过蓝牙给控制器发指令，不改灯带固件、不换硬件；关掉页面后灯带保持最后的颜色和亮度，想恢复原来的多色律动，断开本页连接再打开原 App 即可。</p>
+          </div>
+          <h2 style="margin-top:20px">连接日志</h2>
+          <p class="sub">连接或律动出问题时，把这里最后几行发出来就能定位。</p>
+          <div class="log" id="log" aria-live="polite"></div>
+        </section>
+      </div>
+    </main>
+
+    <div class="dialog-overlay" id="dialogOverlay" hidden>
+      <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialogText">
+        <p class="dialog-text" id="dialogText"></p>
+        <button class="btn" id="dialogOkBtn" type="button">确定</button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        /* ---------- 状态 ---------- */
+        var state = {
+          device: null,
+          characteristic: null,
+          connected: false,
+          connecting: false,
+          searching: false,
+          connectToken: 0,
+          rgb: { r: 56, g: 189, b: 248 },
+          variant: 'a',
+          mode: 'brightness',
+          rhythmOn: false,
+          manualBrightness: 100,
+          lastSentBrightness: null,
+          lastSentScaled: null,
+          lastSendAt: 0,
+          currentBrightness: 8
+        };
+
+        /* ---------- DOM ---------- */
+        function $(id) { return document.getElementById(id); }
+        var els = {
+          banner: $('unsupportedBanner'),
+          bannerDetail: $('unsupportedDetail'),
+          statusDot: $('statusDot'),
+          statusText: $('statusText'),
+          deviceName: $('deviceName'),
+          connectAllBtn: $('connectAllBtn'),
+          connectAllBtnText: $('connectAllBtnText'),
+          connectFilteredBtn: $('connectFilteredBtn'),
+          connectFilteredBtnText: $('connectFilteredBtnText'),
+          reconnectBtn: $('reconnectBtn'),
+          disconnectBtn: $('disconnectBtn'),
+          lastFrame: $('lastFrame'),
+          previewStrip: $('previewStrip'),
+          previewCaption: $('previewCaption'),
+          swatches: $('swatches'),
+          colorInput: $('colorInput'),
+          hexText: $('hexText'),
+          rgbText: $('rgbText'),
+          manualBrightness: $('manualBrightness'),
+          manualBrightnessOut: $('manualBrightnessOut'),
+          powerOnBtn: $('powerOnBtn'),
+          powerOffBtn: $('powerOffBtn'),
+          rhythmBtn: $('rhythmBtn'),
+          rhythmBtnText: $('rhythmBtnText'),
+          rhythmDisabledNote: $('rhythmDisabledNote'),
+          meterFill: $('meterFill'),
+          meterText: $('meterText'),
+          modeSegmented: $('modeSegmented'),
+          modeNote: $('modeNote'),
+          sensitivity: $('sensitivity'),
+          sensitivityOut: $('sensitivityOut'),
+          minBrightness: $('minBrightness'),
+          minBrightnessOut: $('minBrightnessOut'),
+          intensity: $('intensity'),
+          intensityOut: $('intensityOut'),
+          variantSegmented: $('variantSegmented'),
+          variantNote: $('variantNote'),
+          log: $('log'),
+          dialogOverlay: $('dialogOverlay'),
+          dialogText: $('dialogText'),
+          dialogOkBtn: $('dialogOkBtn')
+        };
+
+        /* ---------- 日志 ---------- */
+        function log(msg, kind) {
+          var now = new Date();
+          function pad(n) { return (n < 10 ? '0' : '') + n; }
+          var time = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+          var line = document.createElement('div');
+          var t = document.createElement('span');
+          t.className = 't';
+          t.textContent = time + ' ';
+          line.appendChild(t);
+          var body = document.createElement('span');
+          if (kind) body.className = kind;
+          body.textContent = msg;
+          line.appendChild(body);
+          els.log.appendChild(line);
+          while (els.log.children.length > 60) els.log.removeChild(els.log.firstChild);
+          els.log.scrollTop = els.log.scrollHeight;
+        }
+
+        /* ---------- 指令帧 ---------- */
+        function colorFrame(r, g, b) {
+          if (state.variant === 'b') return [0x7E, 0x00, 0x05, 0x03, r, g, b, 0x00, 0xEF];
+          return [0x7E, 0x07, 0x05, 0x03, r, g, b, 0x10, 0xEF];
+        }
+        function brightnessFrame(x) {
+          x = Math.max(0, Math.min(100, Math.round(x)));
+          return [0x7E, 0x04, 0x01, x, 0x01, 0xFF, 0xFF, 0x00, 0xEF];
+        }
+        var POWER_ON = [0x7E, 0x04, 0x04, 0xF0, 0x00, 0x01, 0xFF, 0x00, 0xEF];
+        var POWER_OFF = [0x7E, 0x04, 0x04, 0x00, 0x00, 0x00, 0xFF, 0x00, 0xEF];
+        var HANDSHAKE = [0x7E, 0x07, 0x83];
+
+        function hexOf(bytes) {
+          return bytes.map(function (v) {
+            return ('0' + v.toString(16).toUpperCase()).slice(-2);
+          }).join(' ');
+        }
+
+        /* ---------- 写入队列（串行化，避免 GATT 并发报错；律动帧只保留最新一帧） ---------- */
+        var writeQueue = [];
+        var writing = false;
+        var warnedNoWithoutResponse = false;
+
+        function enqueueWrite(bytes, tag) {
+          return new Promise(function (resolve) {
+            if (!state.connected || !state.characteristic) { resolve(false); return; }
+            if (tag === 'rhythm') {
+              for (var i = 0; i < writeQueue.length; i++) {
+                if (writeQueue[i].tag === 'rhythm') {
+                  writeQueue[i].bytes = bytes;
+                  writeQueue[i].resolvers.push(resolve);
+                  return;
+                }
+              }
+            }
+            writeQueue.push({ bytes: bytes, tag: tag || 'cmd', resolvers: [resolve] });
+            pumpWrites();
+          });
+        }
+
+        function pumpWrites() {
+          if (writing) return;
+          var item = writeQueue.shift();
+          if (!item) return;
+          if (!state.connected || !state.characteristic) {
+            item.resolvers.forEach(function (r) { r(false); });
+            pumpWrites();
+            return;
+          }
+          writing = true;
+          var data = new Uint8Array(item.bytes);
+          var ch = state.characteristic;
+          var p;
+          try {
+            if (typeof ch.writeValueWithoutResponse === 'function') {
+              p = ch.writeValueWithoutResponse(data);
+            } else {
+              if (!warnedNoWithoutResponse) {
+                warnedNoWithoutResponse = true;
+                log('此浏览器不支持无响应写入，改用普通写入，律动可能略有延迟。');
+              }
+              p = ch.writeValue(data);
+            }
+          } catch (e) {
+            p = Promise.reject(e);
+          }
+          Promise.resolve(p).then(function () {
+            els.lastFrame.textContent = '最近发送：' + hexOf(item.bytes);
+            writing = false;
+            item.resolvers.forEach(function (r) { r(true); });
+            pumpWrites();
+          }, function (err) {
+            log('发送失败 ' + hexOf(item.bytes) + '：' + (err && err.message ? err.message : err), 'err');
+            writing = false;
+            item.resolvers.forEach(function (r) { r(false); });
+            pumpWrites();
+          });
+        }
+
+        function clearWriteQueue() {
+          var pending = writeQueue.splice(0, writeQueue.length);
+          pending.forEach(function (item) {
+            item.resolvers.forEach(function (r) { r(false); });
+          });
+        }
+
+        /* ---------- 颜色 ---------- */
+        function hexToRgb(hex) {
+          var n = parseInt(hex.slice(1), 16);
+          return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+        }
+        function rgbToHex(r, g, b) {
+          function p(v) { return ('0' + v.toString(16).toUpperCase()).slice(-2); }
+          return '#' + p(r) + p(g) + p(b);
+        }
+
+        var SWATCHES = [
+          { hex: '#38BDF8', name: '冰蓝' },
+          { hex: '#2563EB', name: '深蓝' },
+          { hex: '#8B5CF6', name: '紫色' },
+          { hex: '#EC4899', name: '粉色' },
+          { hex: '#EF4444', name: '红色' },
+          { hex: '#F97316', name: '橙色' },
+          { hex: '#FACC15', name: '金黄' },
+          { hex: '#22C55E', name: '绿色' },
+          { hex: '#14B8A6', name: '青绿' },
+          { hex: '#06B6D4', name: '青色' },
+          { hex: '#F8FAFC', name: '白色' },
+          { hex: '#FFB86B', name: '暖黄' }
+        ];
+
+        function buildSwatches() {
+          SWATCHES.forEach(function (s) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'swatch';
+            btn.style.background = s.hex;
+            btn.dataset.hex = s.hex;
+            btn.setAttribute('aria-label', s.name + ' ' + s.hex);
+            btn.title = s.name;
+            btn.addEventListener('click', function () { setColor(s.hex, true); });
+            els.swatches.appendChild(btn);
+          });
+        }
+
+        function buildPreview() {
+          for (var i = 0; i < 18; i++) {
+            els.previewStrip.appendChild(document.createElement('i'));
+          }
+        }
+
+        var colorSendTimer = null;
+        function setColor(hex, sendNow) {
+          state.rgb = hexToRgb(hex);
+          var upper = rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b);
+          els.colorInput.value = upper.toLowerCase();
+          els.hexText.textContent = upper;
+          els.rgbText.textContent = 'R' + state.rgb.r + ' G' + state.rgb.g + ' B' + state.rgb.b;
+          document.documentElement.style.setProperty('--led', upper);
+          var lum = (0.299 * state.rgb.r + 0.587 * state.rgb.g + 0.114 * state.rgb.b) / 255;
+          document.documentElement.style.setProperty('--led-text', lum > 0.62 ? '#0b0e13' : '#ffffff');
+          Array.prototype.forEach.call(els.swatches.children, function (btn) {
+            btn.classList.toggle('selected', btn.dataset.hex.toUpperCase() === upper);
+          });
+          if (!state.connected) return;
+          if (state.rhythmOn && state.mode === 'scaled') return; // 律动循环下一帧自动带上新颜色
+          if (sendNow) {
+            enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+          } else {
+            clearTimeout(colorSendTimer);
+            colorSendTimer = setTimeout(function () {
+              if (state.connected && !(state.rhythmOn && state.mode === 'scaled')) {
+                enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+              }
+            }, 90);
+          }
+        }
+
+        /* ---------- 界面状态 ---------- */
+        function refreshUI() {
+          var on = state.connected;
+          els.statusDot.className = 'dot' + (state.connecting || state.searching ? ' busy' : on ? ' on' : '');
+          els.statusText.textContent = state.searching ? '搜索中…' : state.connecting ? '连接中…' : on ? '已连接' : '未连接';
+          if (on && state.device) {
+            els.deviceName.textContent = state.device.name || '灯带控制器（无名称）';
+          } else if (state.searching) {
+            els.deviceName.textContent = '正在搜索附近的灯带，弹出列表后选你的控制器';
+          } else if (!state.connecting) {
+            els.deviceName.textContent = state.device
+              ? '上次设备：' + (state.device.name || '灯带控制器（无名称）') + '，可直接重连，或重新搜索'
+              : '先关掉「幻彩宝莲灯控」App，再点下面连接';
+          }
+          // 不支持蓝牙时也不禁用按钮：点了要弹出说明，不能像图片一样没反应
+          var busy = state.connecting || state.searching;
+          els.connectAllBtn.disabled = busy || on;
+          els.connectFilteredBtn.disabled = busy || on;
+          els.connectAllBtnText.textContent = state.searching
+            ? '搜索中…'
+            : state.connecting
+            ? '连接中…'
+            : on ? '已连接' : '连接灯带（全部搜索）';
+          els.connectFilteredBtnText.textContent = busy ? '请稍等…' : on ? '已连接' : '精准搜索';
+          els.disconnectBtn.hidden = !on;
+          els.reconnectBtn.hidden = !(state.device && !on && !busy);
+          els.powerOnBtn.disabled = !on;
+          els.powerOffBtn.disabled = !on;
+          els.manualBrightness.disabled = !on || state.rhythmOn;
+          els.rhythmBtn.disabled = !on && !state.rhythmOn;
+          els.rhythmBtn.classList.toggle('running', state.rhythmOn);
+          els.rhythmBtnText.textContent = state.rhythmOn ? '停止律动' : '开始单色律动';
+          els.rhythmDisabledNote.classList.toggle('show', !on && !state.rhythmOn);
+          els.previewCaption.textContent = on
+            ? '当前颜色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + (state.rhythmOn ? ' · 律动中，只闪这一个颜色' : '')
+            : '颜色预览（未连接时只是预览，灯带不会亮）';
+          if (!state.rhythmOn) {
+            els.meterFill.style.width = '0%';
+            els.meterText.textContent = '未开启';
+            document.documentElement.style.setProperty('--preview-bright', String(0.25 + 0.75 * state.manualBrightness / 100));
+          }
+        }
+
+        /* ---------- 蓝牙连接 ---------- */
+        var bluetoothSupported = !!(navigator.bluetooth && typeof navigator.bluetooth.requestDevice === 'function');
+
+        function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+        function onDisconnected() {
+          var wasConnected = state.connected || state.connecting;
+          state.connected = false;
+          state.connecting = false;
+          state.searching = false;
+          state.characteristic = null;
+          state.connectToken++;
+          clearWriteQueue();
+          if (state.rhythmOn) stopRhythm(false);
+          if (wasConnected) log('蓝牙已断开。确认灯带通电、原 App 已关，点「直接重连上次设备」或「全部搜索」。', 'err');
+          refreshUI();
+        }
+
+        async function connectToDevice(device) {
+          var token = ++state.connectToken;
+          state.connecting = true;
+          refreshUI();
+          log('正在连接 ' + (device.name || '灯带控制器') + ' …');
+          var server = await device.gatt.connect();
+          if (token !== state.connectToken) throw new Error('连接已取消');
+          log('蓝牙已连上，正在找控制通道 0xFFF0 / 0xFFF3 …');
+          var service = await server.getPrimaryService('0000fff0-0000-1000-8000-00805f9b34fb');
+          var characteristic = await service.getCharacteristic('0000fff3-0000-1000-8000-00805f9b34fb');
+          if (token !== state.connectToken) throw new Error('连接已取消');
+          state.device = device;
+          state.characteristic = characteristic;
+          state.connected = true;
+          state.connecting = false;
+          refreshUI();
+          log('控制通道就绪，发送握手…', 'ok');
+
+          // 部分 MELK 固件需先握手再发开机帧，否则会断开；失败不阻断
+          try {
+            await enqueueWrite(HANDSHAKE, 'cmd');
+            await wait(1000);
+            if (!state.connected || token !== state.connectToken) return;
+            await enqueueWrite(POWER_ON, 'cmd');
+          } catch (e) {
+            log('握手未成功（' + (e && e.message ? e.message : e) + '），继续尝试定色。');
+          }
+          if (!state.connected || token !== state.connectToken) return;
+          await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+          await enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+          log('已发送当前颜色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。灯没变色就切到「变体版」再选一次色。', 'ok');
+          refreshUI();
+        }
+
+        /* 页面内弹窗：点连接先弹窗确认点击生效，点「确定」的那一下再真正搜索
+           （搜索必须由用户点击触发，这样最稳；内嵌环境也不会拦弹窗） */
+        var dialogCallback = null;
+        function showDialog(msg, onOk) {
+          els.dialogText.textContent = msg;
+          dialogCallback = typeof onOk === 'function' ? onOk : null;
+          els.dialogOverlay.hidden = false;
+          els.dialogOkBtn.focus();
+        }
+        els.dialogOkBtn.addEventListener('click', function () {
+          els.dialogOverlay.hidden = true;
+          var cb = dialogCallback;
+          dialogCallback = null;
+          if (cb) cb();
+        });
+
+        // mode: 'all' 全部搜索（不过滤） / 'filtered' 精准搜索（单个 MELK 名字前缀过滤） / 'reconnect' 直接重连上次设备
+        function handleConnect(mode) {
+          if (state.connecting || state.searching || state.connected) return;
+          if (!bluetoothSupported) {
+            els.banner.hidden = false;
+            log('此浏览器不支持网页蓝牙，无法连接。苹果请用 Bluefy 打开本页，安卓请用 Chrome。', 'err');
+            window.scrollTo(0, 0);
+            showDialog('这个浏览器不支持网页蓝牙，连不上灯带。\n\n苹果：用 Bluefy 打开本页再点连接。\n安卓：用 Chrome 打开本页。');
+            return;
+          }
+          if (mode === 'reconnect' && state.device && state.device.gatt) {
+            showDialog('开始重新连接上次的灯带，请稍等…\n\n点「确定」开始连接。', function () { reconnectOrSearch(); });
+          } else if (mode === 'filtered') {
+            showDialog('开始精准搜索，请稍等…\n\n点「确定」后会弹出设备列表，只显示名字以 MELK 开头的设备，选你的灯带（如 MELK-OA10）。列表是空的就改用「全部搜索」。', function () { searchAndConnect('filtered'); });
+          } else {
+            showDialog('开始全部搜索蓝牙设备，请稍等…\n\n点「确定」后会弹出列表，里面是附近所有蓝牙设备，选你的灯带（名字可能带 ELK、MELK、LED，也可能是一串字母数字）。', function () { searchAndConnect('all'); });
+          }
+        }
+
+        async function reconnectOrSearch() {
+          try {
+            await connectToDevice(state.device);
+          } catch (e) {
+            log('直接重连失败（' + (e && e.message ? e.message : e) + '），改为重新选择设备。', 'err');
+            state.connected = false;
+            state.connecting = false;
+            state.characteristic = null;
+            refreshUI();
+            showDialog('直接重连没成功，改为全部搜索。\n\n点「确定」开始搜索，弹出列表后选你的灯带。', function () { searchAndConnect('all'); });
+          }
+        }
+
+        async function searchAndConnect(mode) {
+          state.searching = true;
+          refreshUI();
+          log(mode === 'filtered'
+            ? '精准搜索：打开设备列表，只显示名字以 MELK 开头的设备…'
+            : '全部搜索：打开设备列表，列出附近所有蓝牙设备，请选你的灯带…');
+          try {
+            // 全部搜索不过滤：广播名/服务对不上过滤器时也不会被挡掉；
+            // 精准搜索只用单个 MELK 名字前缀过滤器：Bluefy 对多过滤器处理有问题，
+            // 多个 namePrefix + services 叠加时弹窗列表为空（nRF 能扫到、Bluefy 列表空实测）
+            var options = mode === 'filtered'
+              ? {
+                  filters: [{ namePrefix: 'MELK' }],
+                  optionalServices: ['0000fff0-0000-1000-8000-00805f9b34fb']
+                }
+              : {
+                  acceptAllDevices: true,
+                  optionalServices: ['0000fff0-0000-1000-8000-00805f9b34fb']
+                };
+            var device = await navigator.bluetooth.requestDevice(options);
+            state.searching = false;
+            if (!device.__disconnectBound) {
+              device.__disconnectBound = true;
+              device.addEventListener('gattserverdisconnected', onDisconnected);
+            }
+            await connectToDevice(device);
+          } catch (err) {
+            state.searching = false;
+            state.connecting = false;
+            var errName = err && err.name ? err.name : 'Error';
+            var errMsg = err && err.message ? err.message : String(err);
+            var friendly;
+            if (err && err.name === 'NotFoundError') {
+              friendly = mode === 'filtered'
+                ? '精准搜索没有找到名字以 MELK 开头的灯带（广播名对不上就会被过滤掉），或没有选设备。改点上面的「连接灯带（全部搜索）」再试。'
+                : '没有选设备，或附近没搜到蓝牙设备。确认灯带通电亮着、「幻彩宝莲灯控」已彻底关掉（后台划掉）、手机蓝牙已开、人离控制器近一点，再点「全部搜索」。';
+            } else if (/fff0|service/i.test(errMsg)) {
+              friendly = '连上了但没找到控制通道，选的这台可能不是灯带控制器。断开后点「全部搜索」，换一台设备再试。';
+            } else {
+              friendly = '连接失败。先关掉「幻彩宝莲灯控」、靠近控制器，再点一次连接。';
+            }
+            log(friendly + '（' + errName + ': ' + errMsg + '）', 'err');
+            refreshUI();
+            showDialog(friendly + '\n\n错误：' + errName + '\n' + errMsg);
+          }
+        }
+
+        /* ---------- 音乐律动 ---------- */
+        var audio = { ctx: null, stream: null, analyser: null, raf: 0, wakeLock: null };
+
+        async function requestWakeLock() {
+          try {
+            if (navigator.wakeLock && !audio.wakeLock) {
+              audio.wakeLock = await navigator.wakeLock.request('screen');
+              audio.wakeLock.addEventListener('release', function () { audio.wakeLock = null; });
+            }
+          } catch (e) { /* 不支持就忽略 */ }
+        }
+
+        async function startRhythm() {
+          if (!state.connected) {
+            log('未连接灯带，不能开律动。', 'err');
+            return;
+          }
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            log('此浏览器不支持麦克风采集，无法律动。安卓请用 Chrome，苹果请用 Bluefy 打开本页。', 'err');
+            els.rhythmDisabledNote.textContent = '此浏览器不支持麦克风，换 Chrome（安卓）或 Bluefy（苹果）打开本页。';
+            els.rhythmDisabledNote.classList.add('show');
+            return;
+          }
+          els.rhythmBtn.disabled = true;
+          els.rhythmBtnText.textContent = '正在打开麦克风…';
+          try {
+            var stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            });
+            var AC = window.AudioContext || window.webkitAudioContext;
+            var ctx = new AC();
+            if (ctx.state === 'suspended') await ctx.resume();
+            var source = ctx.createMediaStreamSource(stream);
+            var analyser = ctx.createAnalyser();
+            analyser.fftSize = 2048;
+            analyser.smoothingTimeConstant = 0.55;
+            source.connect(analyser);
+            audio.stream = stream;
+            audio.ctx = ctx;
+            audio.analyser = analyser;
+          } catch (err) {
+            els.rhythmBtn.disabled = false;
+            els.rhythmBtnText.textContent = '开始单色律动';
+            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+              log('麦克风权限被拒绝。请在浏览器设置里允许本页使用麦克风，再开律动。', 'err');
+            } else {
+              log('麦克风打开失败：' + (err && err.message ? err.message : err), 'err');
+            }
+            refreshUI();
+            return;
+          }
+
+          state.rhythmOn = true;
+          state.lastSentBrightness = null;
+          state.lastSentScaled = null;
+          state.lastSendAt = 0;
+          state.currentBrightness = Number(els.minBrightness.value);
+          // 律动开始前先把基准定好：亮度模式定色一次；缩放模式亮度拉满靠 RGB 缩放
+          if (state.mode === 'brightness') {
+            enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+          } else {
+            enqueueWrite(brightnessFrame(100), 'cmd');
+          }
+          requestWakeLock();
+          log('单色律动已开启（' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '），颜色锁定 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '。放音乐看灯跳，弱了拉高灵敏度。', 'ok');
+          refreshUI();
+          rhythmLoop();
+        }
+
+        function rhythmLoop() {
+          if (!state.rhythmOn || !audio.analyser) return;
+          audio.raf = requestAnimationFrame(rhythmLoop);
+
+          var analyser = audio.analyser;
+          var freq = new Uint8Array(analyser.frequencyBinCount);
+          analyser.getByteFrequencyData(freq);
+          var binHz = audio.ctx.sampleRate / analyser.fftSize;
+          var startBin = Math.max(1, Math.ceil(30 / binHz));
+          var endBin = Math.min(freq.length - 1, Math.floor(220 / binHz));
+          var bassSum = 0;
+          for (var i = startBin; i <= endBin; i++) bassSum += freq[i];
+          var bass = (bassSum / Math.max(1, endBin - startBin + 1)) / 255;
+
+          var time = new Uint8Array(analyser.fftSize);
+          analyser.getByteTimeDomainData(time);
+          var sq = 0;
+          for (var j = 0; j < time.length; j++) {
+            var v = (time[j] - 128) / 128;
+            sq += v * v;
+          }
+          var rms = Math.sqrt(sq / time.length);
+
+          var sensitivity = Number(els.sensitivity.value) / 100;
+          var level = (bass * 0.85 + rms * 0.9) * sensitivity;
+          level = Math.max(0, Math.min(1, level));
+          if (level < 0.04) level = 0;
+          level = Math.pow(level, 1.2);
+
+          els.meterFill.style.width = Math.round(level * 100) + '%';
+          els.meterText.textContent = Math.round(level * 100) + '%';
+
+          var minB = Number(els.minBrightness.value);
+          var peak = minB + (100 - minB) * (Number(els.intensity.value) / 100);
+          var target = minB + (peak - minB) * level;
+          // 快起慢落，节拍感更明显
+          if (target > state.currentBrightness) {
+            state.currentBrightness += (target - state.currentBrightness) * 0.65;
+          } else {
+            state.currentBrightness += (target - state.currentBrightness) * 0.25;
+          }
+          var brightness = Math.max(0, Math.min(100, Math.round(state.currentBrightness)));
+          document.documentElement.style.setProperty('--preview-bright', String(0.15 + 0.85 * brightness / 100));
+
+          var now = performance.now();
+          if (now - state.lastSendAt < 60) return; // 每秒最多约 16 帧
+          if (!state.connected) return;
+
+          if (state.mode === 'brightness') {
+            if (state.lastSentBrightness !== null && Math.abs(brightness - state.lastSentBrightness) < 2) return;
+            state.lastSentBrightness = brightness;
+            state.lastSendAt = now;
+            enqueueWrite(brightnessFrame(brightness), 'rhythm');
+          } else {
+            var k = brightness / 100;
+            var r = Math.round(state.rgb.r * k);
+            var g = Math.round(state.rgb.g * k);
+            var b = Math.round(state.rgb.b * k);
+            var last = state.lastSentScaled;
+            if (last && Math.max(Math.abs(r - last.r), Math.abs(g - last.g), Math.abs(b - last.b)) < 3) return;
+            state.lastSentScaled = { r: r, g: g, b: b };
+            state.lastSendAt = now;
+            enqueueWrite(colorFrame(r, g, b), 'rhythm');
+          }
+        }
+
+        function stopRhythm(restore) {
+          if (!state.rhythmOn && !audio.stream) { refreshUI(); return; }
+          state.rhythmOn = false;
+          cancelAnimationFrame(audio.raf);
+          if (audio.stream) {
+            audio.stream.getTracks().forEach(function (t) { t.stop(); });
+            audio.stream = null;
+          }
+          if (audio.ctx) {
+            var ctx = audio.ctx;
+            audio.ctx = null;
+            audio.analyser = null;
+            ctx.close().catch(function () {});
+          }
+          if (audio.wakeLock) {
+            audio.wakeLock.release().catch(function () {});
+            audio.wakeLock = null;
+          }
+          if (restore && state.connected) {
+            enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+            log('律动已停止，恢复为定色 ' + rgbToHex(state.rgb.r, state.rgb.g, state.rgb.b) + '、亮度 ' + state.manualBrightness + '。');
+          }
+          refreshUI();
+        }
+
+        /* ---------- 事件绑定 ---------- */
+        els.connectAllBtn.addEventListener('click', function () { handleConnect('all'); });
+        els.connectFilteredBtn.addEventListener('click', function () { handleConnect('filtered'); });
+        els.reconnectBtn.addEventListener('click', function () { handleConnect('reconnect'); });
+        els.disconnectBtn.addEventListener('click', function () {
+          if (state.rhythmOn) stopRhythm(false);
+          if (state.device && state.device.gatt && state.device.gatt.connected) {
+            state.device.gatt.disconnect();
+          } else {
+            onDisconnected();
+          }
+          log('已手动断开。');
+        });
+
+        els.colorInput.addEventListener('input', function () { setColor(els.colorInput.value, false); });
+        els.colorInput.addEventListener('change', function () { setColor(els.colorInput.value, true); });
+
+        var brightnessTimer = null;
+        els.manualBrightness.addEventListener('input', function () {
+          state.manualBrightness = Number(els.manualBrightness.value);
+          els.manualBrightnessOut.textContent = String(state.manualBrightness);
+          document.documentElement.style.setProperty('--preview-bright', String(0.25 + 0.75 * state.manualBrightness / 100));
+          if (!state.connected || state.rhythmOn) return;
+          clearTimeout(brightnessTimer);
+          brightnessTimer = setTimeout(function () {
+            enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+          }, 90);
+        });
+
+        els.powerOnBtn.addEventListener('click', function () {
+          if (!state.connected) return;
+          enqueueWrite(POWER_ON, 'cmd');
+          enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+          if (!state.rhythmOn) enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+          log('已发送开灯。');
+        });
+        els.powerOffBtn.addEventListener('click', function () {
+          if (!state.connected) return;
+          if (state.rhythmOn) stopRhythm(false);
+          enqueueWrite(POWER_OFF, 'cmd');
+          log('已发送关灯。');
+        });
+
+        els.rhythmBtn.addEventListener('click', function () {
+          if (state.rhythmOn) stopRhythm(true);
+          else startRhythm();
+        });
+
+        els.sensitivity.addEventListener('input', function () {
+          els.sensitivityOut.textContent = (Number(els.sensitivity.value) / 100).toFixed(2).replace(/0$/, '') + '×';
+        });
+        els.minBrightness.addEventListener('input', function () {
+          els.minBrightnessOut.textContent = els.minBrightness.value;
+        });
+        els.intensity.addEventListener('input', function () {
+          els.intensityOut.textContent = els.intensity.value + '%';
+        });
+
+        els.modeSegmented.addEventListener('click', function (e) {
+          var btn = e.target.closest('button[data-mode]');
+          if (!btn || btn.dataset.mode === state.mode) return;
+          state.mode = btn.dataset.mode;
+          Array.prototype.forEach.call(els.modeSegmented.children, function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          els.modeNote.textContent = state.mode === 'brightness'
+            ? '颜色定住，节拍来了发亮度指令。默认先用这个。'
+            : '亮度拉满，按节拍等比缩放 RGB 明暗。亮度律动没效果时换这个。';
+          state.lastSentBrightness = null;
+          state.lastSentScaled = null;
+          if (state.connected) {
+            if (state.mode === 'brightness') {
+              enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            } else {
+              enqueueWrite(brightnessFrame(100), 'cmd');
+            }
+          }
+          log('律动方式切换为' + (state.mode === 'brightness' ? '亮度律动' : '颜色缩放') + '。');
+        });
+
+        els.variantSegmented.addEventListener('click', function (e) {
+          var btn = e.target.closest('button[data-variant]');
+          if (!btn || btn.dataset.variant === state.variant) return;
+          state.variant = btn.dataset.variant;
+          Array.prototype.forEach.call(els.variantSegmented.children, function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          els.variantNote.textContent = state.variant === 'a'
+            ? '标准版定色帧：7E 07 05 03 RR GG BB 10 EF'
+            : '变体版定色帧：7E 00 05 03 RR GG BB 00 EF';
+          state.lastSentScaled = null;
+          if (state.connected && !(state.rhythmOn && state.mode === 'scaled')) {
+            enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+          }
+          log('协议变体切换为' + (state.variant === 'a' ? '标准版' : '变体版') + (state.connected ? '，已重发当前颜色，看灯变没变。' : '，连接后生效。'));
+        });
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && state.rhythmOn) requestWakeLock();
+        });
+
+        /* ---------- 初始化 ---------- */
+        buildPreview();
+        buildSwatches();
+        setColor('#38BDF8', false);
+        els.sensitivityOut.textContent = '1.4×';
+
+        if (!bluetoothSupported) {
+          els.banner.hidden = false;
+          if (!window.isSecureContext) {
+            els.bannerDetail.textContent = '当前页面不是安全连接（HTTPS），网页蓝牙被浏览器禁用。请通过 HTTPS 打开本页：安卓用 Chrome，苹果用支持 Web Bluetooth 的浏览器 App（如 Bluefy）。';
+          }
+          log('检测到此浏览器不支持网页蓝牙（navigator.bluetooth 不可用）。安卓用 Chrome、苹果用 Bluefy 打开本页；点连接按钮会弹出说明。', 'err');
+        } else {
+          log('页面就绪，浏览器支持网页蓝牙。先关掉「幻彩宝莲灯控」App，再点「连接灯带（全部搜索）」。');
+        }
+        refreshUI();
+      })();
+    </script>
+  </body>
+</html>
