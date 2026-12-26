@@ -287,9 +287,27 @@
           </div>
         </section>
 
+        <!-- 控制器拾音 -->
+        <section class="card">
+          <h2>控制器拾音模式（推荐）</h2>
+          <p class="sub">这是控制器自己听声音跳：先在上面选好颜色，再开拾音，灯带用控制器内置麦克风跟着音乐律动，不靠网页逐帧发指令，不会被渐变抹成呼吸。开着时不用保持本页前台。</p>
+          <button class="btn btn-rhythm" id="micBtn" type="button" disabled>
+            <span id="micBtnText">开启控制器拾音</span>
+          </button>
+          <p class="disabled-note show" id="micDisabledNote">先连接灯带、选好颜色，再开拾音。</p>
+          <div class="slider-block">
+            <div class="slider-head">
+              <label for="micSensitivity">拾音灵敏度</label>
+              <output id="micSensitivityOut">180</output>
+            </div>
+            <input type="range" id="micSensitivity" min="0" max="255" step="1" value="180" />
+            <div class="slider-hint">跳得弱往右拉，乱闪往左拉。改动会立刻发给控制器。</div>
+          </div>
+        </section>
+
         <!-- 律动 -->
         <section class="card">
-          <h2>单色音乐律动</h2>
+          <h2>单色音乐律动（网页版）</h2>
           <p class="sub">用手机麦克风听车里音响的节拍，颜色不变，只随低频和音量明暗跳动。开律动时请保持本页在前台、屏幕常亮。</p>
           <button class="btn btn-rhythm" id="rhythmBtn" type="button" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
@@ -402,7 +420,8 @@
           lastSentScaled: null,
           lastSendAt: 0,
           currentBrightness: 5,
-          testRunning: false
+          testRunning: false,
+          micOn: false
         };
 
         /* ---------- DOM ---------- */
@@ -430,6 +449,11 @@
           manualBrightnessOut: $('manualBrightnessOut'),
           powerOnBtn: $('powerOnBtn'),
           powerOffBtn: $('powerOffBtn'),
+          micBtn: $('micBtn'),
+          micBtnText: $('micBtnText'),
+          micDisabledNote: $('micDisabledNote'),
+          micSensitivity: $('micSensitivity'),
+          micSensitivityOut: $('micSensitivityOut'),
           rhythmBtn: $('rhythmBtn'),
           rhythmBtnText: $('rhythmBtnText'),
           rhythmDisabledNote: $('rhythmDisabledNote'),
@@ -480,6 +504,14 @@
         function brightnessFrame(x) {
           x = Math.max(0, Math.min(100, Math.round(x)));
           return [0x7E, 0x04, 0x01, x, 0x01, 0xFF, 0xFF, 0x00, 0xEF];
+        }
+        /* 控制器内置拾音（LotusLampX protocol.py: MIC_ON_OFF=7, MIC=6, len=7, 空位填FF） */
+        function micToggleFrame(on) {
+          return [0x7E, 0x07, 0x07, on ? 0x01 : 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xEF];
+        }
+        function micSensitivityFrame(level) {
+          level = Math.max(0, Math.min(255, Math.round(level)));
+          return [0x7E, 0x07, 0x06, level, 0xFF, 0xFF, 0xFF, 0x00, 0xEF];
         }
         var POWER_ON = [0x7E, 0x04, 0x04, 0xF0, 0x00, 0x01, 0xFF, 0x00, 0xEF];
         var POWER_OFF = [0x7E, 0x04, 0x04, 0x00, 0x00, 0x00, 0xFF, 0x00, 0xEF];
@@ -664,6 +696,10 @@
           els.rhythmBtn.classList.toggle('running', state.rhythmOn);
           els.rhythmBtnText.textContent = state.rhythmOn ? '停止律动' : '开始单色律动';
           els.rhythmDisabledNote.classList.toggle('show', !on && !state.rhythmOn);
+          els.micBtn.disabled = !on && !state.micOn;
+          els.micBtn.classList.toggle('running', state.micOn);
+          els.micBtnText.textContent = state.micOn ? '关闭拾音，恢复定色' : '开启控制器拾音';
+          els.micDisabledNote.classList.toggle('show', !on && !state.micOn);
           els.testJumpBtn.disabled = !on || state.rhythmOn || state.testRunning;
           els.testJumpBtnText.textContent = state.testRunning ? '测试跳变中…' : '测试跳变（不用放歌）';
           els.previewCaption.textContent = on
@@ -689,6 +725,7 @@
           state.characteristic = null;
           state.connectToken++;
           clearWriteQueue();
+          state.micOn = false;
           if (state.rhythmOn) stopRhythm(false);
           if (wasConnected) log('蓝牙已断开。确认灯带通电、原 App 已关，点「直接重连上次设备」或「全部搜索」。', 'err');
           refreshUI();
@@ -1079,6 +1116,36 @@
           }
         }
         els.testJumpBtn.addEventListener('click', testJump);
+
+        /* 控制器拾音：先发定色，再开内置 mic；关时恢复定色 */
+        els.micBtn.addEventListener('click', async function () {
+          if (!state.connected && !state.micOn) return;
+          if (state.micOn) {
+            state.micOn = false;
+            await enqueueWrite(micToggleFrame(false), 'cmd');
+            await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            await enqueueWrite(brightnessFrame(state.manualBrightness), 'cmd');
+            log('已关闭控制器拾音，恢复定色。', 'ok');
+          } else {
+            if (state.rhythmOn) stopRhythm(false);
+            await enqueueWrite(colorFrame(state.rgb.r, state.rgb.g, state.rgb.b), 'cmd');
+            await enqueueWrite(brightnessFrame(100), 'cmd');
+            await enqueueWrite(micSensitivityFrame(Number(els.micSensitivity.value)), 'cmd');
+            await enqueueWrite(micToggleFrame(true), 'cmd');
+            state.micOn = true;
+            log('已开启控制器拾音：控制器自己听声音跳，灵敏度 ' + els.micSensitivity.value + '。放歌看效果，跳得弱拉高灵敏度。', 'ok');
+          }
+          refreshUI();
+        });
+        var micSensTimer = null;
+        els.micSensitivity.addEventListener('input', function () {
+          els.micSensitivityOut.textContent = els.micSensitivity.value;
+          if (!state.connected) return;
+          clearTimeout(micSensTimer);
+          micSensTimer = setTimeout(function () {
+            enqueueWrite(micSensitivityFrame(Number(els.micSensitivity.value)), 'cmd');
+          }, 120);
+        });
 
         els.rhythmBtn.addEventListener('click', function () {
           if (state.rhythmOn) stopRhythm(true);
